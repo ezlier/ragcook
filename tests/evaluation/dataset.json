@@ -1,0 +1,20 @@
+[
+  {
+    "question": "宫保鸡丁怎么做？",
+    "relevant_recipes": [
+      "宫保鸡丁"
+    ]
+  },
+  {
+    "question": "西红柿炒鸡蛋怎么做？",
+    "relevant_recipes": [
+      "西红柿炒鸡蛋"
+    ]
+  },
+  {
+    "question": "有哪些酸甜口味的家常菜？",
+    "relevant_recipes": [
+      "糖醋排骨"
+    ]
+  }
+]
