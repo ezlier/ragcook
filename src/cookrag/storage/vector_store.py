@@ -2,15 +2,20 @@ import chromadb
 from pathlib import Path
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[3]   # .../rag_dish
+DEFAULT_CHROMA_DIR = PROJECT_ROOT / "data" / "chroma"
+
+
 class VectorStore:
     """ChromaDB 向量存储服务。"""
 
     def __init__(
             self,
-            persist_dir: str = "../data/chroma",
+            persist_dir: str | Path = DEFAULT_CHROMA_DIR,
             collection_name: str = "howtocook_recipes",
+
     ):
-        self.client = chromadb.PersistentClient(path=persist_dir)
+        self.client = chromadb.PersistentClient(path=str(persist_dir))
 
         self.collection = self.client.get_or_create_collection(
             name=collection_name,
@@ -20,6 +25,10 @@ class VectorStore:
                 "schema_version": "1",
             },
         )
+
+        space = (self.collection.metadata or {}).get("hnsw:space")
+        if space != "cosine":
+            raise ValueError(f"collection space={space}, expected cosine")
 
     def upsert(
             self,
@@ -43,31 +52,53 @@ class VectorStore:
     def search(
             self,
             query_embedding: list[float],
-            top_k: int = 5,
+            n_results: int = 5,
+            top_k: int | None = None,
+            where=None
     ) -> list[dict]:
-        """执行向量检索。"""
+
+        if top_k is not None:
+            n_results = top_k
+
+        total = self.collection.count()
+        if total == 0:
+            return []
+
+        n_results = min(n_results, total)
 
         results = self.collection.query(
             query_embeddings=[query_embedding],
-            n_results=top_k,
-            include=[
-                "documents",
-                "metadatas",
-                "distances",
-            ],
+            n_results=n_results,
+            where=where,
+            include=["documents", "metadatas", "distances", ],
         )
 
         records = []
 
-        for i in range(len(results["ids"][0])):
+        for i, cid in enumerate(results["ids"][0]):
+            distance = results["distances"][0][i]
             records.append({
-                "id": results["ids"][0][i],
+                "id": cid,
                 "text": results["documents"][0][i],
                 "metadata": results["metadatas"][0][i],
-                "distance": results["distances"][0][i],
+                "distance": distance,
+                "similarity": 1.0 - distance,
             })
 
         return records
 
     def count(self) -> int:
         return self.collection.count()
+
+    def list_recipe_metadata(self):
+        data = self.collection.get(include=["metadatas"])
+        seen = {}
+        for m in data.get("metadatas") or []:
+            if not isinstance(m, dict):
+                continue
+            rid = m.get("recipe_id")
+            if isinstance(rid, str) and rid:
+                seen[rid] = m
+        return list(seen.values())
+
+

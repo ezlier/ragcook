@@ -1,3 +1,4 @@
 /.env
 /.idea/
 /data/chroma/
+/scripts/data/chroma/chroma.sqlite3

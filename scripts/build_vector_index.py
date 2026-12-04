@@ -5,10 +5,11 @@ from cookrag.ingestion.chunker import chunk_recipe
 from cookrag.embeddings.embedding_service import EmbeddingService
 from cookrag.storage.vector_store import VectorStore
 
+ROOT = Path(__file__).resolve().parents[1]  # .../rag_dish
+dishes_dir = ROOT / "data" / "dishes"
+
 
 def build_index():
-    dishes_dir = Path("../data/dishes")
-
     # 1. 扫描 Markdown 文件
     md_files = sorted(dishes_dir.rglob("*.md"))
 
@@ -44,7 +45,7 @@ def build_index():
     )
 
     # 4. 初始化向量数据库
-    vector_store = VectorStore(persist_dir="../data/chroma",)
+    vector_store = VectorStore(persist_dir=str(ROOT / "data" / "chroma"))
 
     # 5. 批量向量化并入库
     batch_size = 32
