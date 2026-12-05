@@ -1,268 +1,205 @@
+"""章节级切分。
+
+两条硬约束：
+
+- `text` 是干净正文，原样写入 Chroma 的 documents，最终进入 LLM 上下文；
+- `embed_text` 才附加菜名与章节标题，只用于向量化。
+  旧版把「菜谱名称/菜谱分类/内容章节」拼进正文，既污染上下文，
+  也把同菜不同章节的相似度整体抬高。
+
+步骤按 4 条一组打包，保留全局步骤编号，避免同一道菜的操作被切碎后失去顺序。
+"""
+
 from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass, field
 from pathlib import Path
 
+from cookrag.ingestion.markdown_parser import parse_document
+from cookrag.schemas.recipe import (
+    Chunk,
+    DocType,
+    ParsedDocument,
+    RecipeStep,
+    SectionType,
+)
 
-@dataclass
-class DocumentChunk:
-    """一个待向量化的文本片段。"""
+MAX_CHARS = 800
+STEPS_PER_CHUNK = 4
 
-    id: str
-    text: str
-    metadata: dict
-
-
-def classify_heading(heading: str) -> str:
-    """将 Markdown 标题归类为标准章节。"""
-
-    heading = heading.strip()
-
-    if any(x in heading for x in ("原料", "食材", "材料")):
-        return "ingredients"
-
-    if "计算" in heading or "用量" in heading:
-        return "calculation"
-
-    if any(x in heading for x in ("操作", "步骤", "做法")):
-        return "steps"
-
-    if any(x in heading for x in ("附加", "提示", "注意", "小贴士")):
-        return "tips"
-
-    return "other"
+_SENTENCE_END = re.compile(r"(?<=[。！？；!?;])")
 
 
-def parse_markdown(
-        file_path: Path,
-        root_dir: Path,
-) -> tuple[str, str, list[tuple[str, str, str]]]:
-    """
-    解析菜谱 Markdown。
+def _hard_split(text: str, max_chars: int) -> list[str]:
+    """超长单段按句末符号切，实在切不动才按字符数硬切。"""
 
-    返回：
-        recipe_name: 菜品名称
-        category: 菜谱分类
-        sections: [(section_type, heading, content), ...]
-    """
+    if len(text) <= max_chars:
+        return [text]
 
-    content = file_path.read_text(encoding="utf-8-sig")
+    sentences = [item for item in _SENTENCE_END.split(text) if item]
+    if len(sentences) <= 1:
+        return [
+            text[start:start + max_chars].strip()
+            for start in range(0, len(text), max_chars)
+            if text[start:start + max_chars].strip()
+        ]
 
-    relative_path = file_path.relative_to(root_dir)
-    category = relative_path.parts[0] if len(relative_path.parts) > 1 else "unknown"
+    pieces: list[str] = []
+    buffer: list[str] = []
+    size = 0
 
-    title_match = re.search(r"^#\s+(.+)$", content, re.MULTILINE)
+    for sentence in sentences:
+        if buffer and size + len(sentence) > max_chars:
+            pieces.append("".join(buffer).strip())
+            buffer, size = [], 0
+        buffer.append(sentence)
+        size += len(sentence)
 
-    recipe_name = (
-        title_match.group(1).strip()
-        if title_match
-        else file_path.stem
-    )
+    if buffer:
+        pieces.append("".join(buffer).strip())
 
-    recipe_name = re.sub(r"的做法$", "", recipe_name).strip()
-
-    sections = []
-    current_type = "overview"
-    current_heading = "菜品介绍"
-    current_lines = []
-
-    def save_section():
-        body = "\n".join(current_lines).strip()
-
-        if body:
-            sections.append(
-                (current_type, current_heading, body)
-            )
-
-    for line in content.splitlines():
-
-        # 忽略一级标题，菜名已经单独提取
-        if re.match(r"^#\s+", line):
-            continue
-
-        # 只将二级标题作为章节边界
-        match = re.match(r"^##\s+(.+)$", line)
-
-        if match:
-            save_section()
-
-            current_heading = match.group(1).strip()
-            current_type = classify_heading(current_heading)
-            current_lines = []
-
-        else:
-            current_lines.append(line)
-
-    save_section()
-
-    return recipe_name, category, sections
+    return [piece for piece in pieces if piece]
 
 
-def split_list_blocks(text: str) -> list[str]:
-    """
-    按照 Markdown 列表项拆分内容。
-    保留列表项内部的换行和补充说明。
-    """
+def _pack_paragraphs(text: str, max_chars: int = MAX_CHARS) -> list[str]:
+    """按空行分段后贪心打包，尽量不切断语义块。"""
 
-    blocks = []
-    current = []
+    text = text.strip()
+    if not text:
+        return []
+    if len(text) <= max_chars:
+        return [text]
 
-    pattern = re.compile(r"^\s{0,3}(?:\d+[.、)．）]|[-*+])\s+")
+    paragraphs = [item.strip() for item in re.split(r"\n\s*\n", text) if item.strip()]
+    if len(paragraphs) <= 1:
+        return _hard_split(text, max_chars)
 
-    for line in text.splitlines():
+    pieces: list[str] = []
+    buffer: list[str] = []
+    size = 0
 
-        is_new_item = bool(pattern.match(line))
+    for paragraph in paragraphs:
+        if buffer and size + len(paragraph) + 1 > max_chars:
+            pieces.append("\n".join(buffer))
+            buffer, size = [], 0
+        buffer.append(paragraph)
+        size += len(paragraph) + 1
 
-        if is_new_item and current:
-            blocks.append("\n".join(current).strip())
-            current = []
+    if buffer:
+        pieces.append("\n".join(buffer))
 
-        current.append(line)
-
-    if current:
-        blocks.append("\n".join(current).strip())
-
-    return [block for block in blocks if block]
-
-
-def pack_blocks(
-        blocks: list[str],
-        max_chars: int = 1000,
-        max_items: int = 4,
-) -> list[str]:
-    """将多个语义块组合成 Chunk。"""
-
-    result = []
-    current = []
-
-    for block in blocks:
-
-        current_length = sum(len(x) for x in current)
-        exceed_length = (
-                current and current_length + len(block) > max_chars
-        )
-        exceed_items = len(current) >= max_items
-
-        if exceed_length or exceed_items:
-            result.append("\n".join(current))
-            current = []
-
-        current.append(block)
-
-    if current:
-        result.append("\n".join(current))
-
+    result: list[str] = []
+    for piece in pieces:
+        result.extend(_hard_split(piece, max_chars))
     return result
 
 
-def split_section(
-        section_type: str,
-        content: str,
-        max_chars: int = 1000,
+def _pack_steps(
+    steps: list[RecipeStep],
+    max_chars: int = MAX_CHARS,
+    per_chunk: int = STEPS_PER_CHUNK,
 ) -> list[str]:
-    """根据章节类型选择切分策略。"""
+    """每 `per_chunk` 条步骤一组，保留全局编号。"""
 
-    content = content.strip()
+    pieces: list[str] = []
+    buffer: list[str] = []
+    size = 0
 
-    if not content:
-        return []
+    for step in steps:
+        line = f"{step.index}. {step.text}"
+        if buffer and (len(buffer) >= per_chunk or size + len(line) > max_chars):
+            pieces.append("\n".join(buffer))
+            buffer, size = [], 0
+        buffer.append(line)
+        size += len(line) + 1
 
-    # 短章节整体保留
-    if len(content) <= max_chars:
-        return [content]
+    if buffer:
+        pieces.append("\n".join(buffer))
 
-    # 操作步骤按列表项切分
-    if section_type == "steps":
-        blocks = split_list_blocks(content)
-
-        if len(blocks) <= 1:
-            blocks = [
-                p.strip()
-                for p in re.split(r"\n\s*\n", content)
-                if p.strip()
-            ]
-
-        return pack_blocks(
-            blocks,
-            max_chars=max_chars,
-            max_items=4,
-        )
-
-    # 其他章节尽量整体保留。
-    # 超长时才按照段落或列表项拆分。
-    blocks = [
-        p.strip()
-        for p in re.split(r"\n\s*\n", content)
-        if p.strip()
-    ]
-
-    if len(blocks) <= 1:
-        blocks = split_list_blocks(content)
-
-    return pack_blocks(
-        blocks,
-        max_chars=max_chars,
-        max_items=12,
-    )
+    return pieces
 
 
-def chunk_recipe(
-        file_path: Path,
-        root_dir: Path,
-) -> list[DocumentChunk]:
-    """将一份菜谱转换成多个 DocumentChunk。"""
+def _embed_context(document: ParsedDocument, section) -> str:
+    """向量化用的上下文：菜名 + 子章节（或章节）标题。"""
 
-    recipe_name, category, sections = parse_markdown(file_path, root_dir,)
+    parts = [document.title]
+    if section.subsection:
+        parts.append(section.subsection)
+    elif section.section is not SectionType.OVERVIEW:
+        parts.append(section.heading)
+    return " / ".join(part for part in parts if part)
 
-    relative_path = file_path.relative_to(root_dir).as_posix()
 
-    recipe_id = hashlib.sha256(relative_path.encode("utf-8")).hexdigest()[:16]
+def build_chunks(
+    document: ParsedDocument,
+    *,
+    max_chars: int = MAX_CHARS,
+    steps_per_chunk: int = STEPS_PER_CHUNK,
+) -> list[Chunk]:
+    """把一份已解析文档切成 Chunk 列表。"""
 
-    chunks = []
-    section_counts = {}
+    recipe = document.recipe
+    chunks: list[Chunk] = []
+    seq = 0
 
-    for section_type, heading, content in sections:
+    for section in document.sections:
+        if section.section is SectionType.STEPS and recipe is not None:
+            steps = [step for step in recipe.steps if step.section_order == section.order]
+            pieces = (
+                _pack_steps(steps, max_chars, steps_per_chunk)
+                if steps
+                else _pack_paragraphs(section.text, max_chars)
+            )
+        else:
+            pieces = _pack_paragraphs(section.text, max_chars)
 
-        sub_chunks = split_section(
-            section_type,
-            content,
-        )
+        context = _embed_context(document, section)
 
-        for sub_chunk in sub_chunks:
-            index = section_counts.get(section_type, 0)
-            section_counts[section_type] = index + 1
+        for piece in pieces:
+            seq += 1
+            content_hash = hashlib.sha256(piece.encode()).hexdigest()[:12]
+            chunk_id = hashlib.sha256(
+                (
+                    f"{document.doc_id}|{section.section.value}|"
+                    f"{section.subsection or '-'}|{seq}|{content_hash}"
+                ).encode()
+            ).hexdigest()[:32]
 
-            # 将菜名、分类和章节信息放入正文
-            # 让独立步骤也具有足够的语义上下文
-            document = (
-                f"菜谱名称：{recipe_name}\n"
-                f"菜谱分类：{category}\n"
-                f"内容章节：{heading}\n\n"
-                f"{sub_chunk}"
+            chunks.append(
+                Chunk(
+                    chunk_id=chunk_id,
+                    doc_id=document.doc_id,
+                    seq=seq,
+                    section=section.section,
+                    subsection=section.subsection,
+                    heading=section.display_heading,
+                    text=piece,
+                    embed_text=f"{context}\n{piece}" if context else piece,
+                    content_hash=content_hash,
+                    char_count=len(piece),
+                    recipe_name=recipe.name if recipe else document.title,
+                    category=recipe.category if recipe else "tips",
+                    category_label=recipe.category_label if recipe else "技巧",
+                    difficulty=recipe.difficulty if recipe else None,
+                    source_path=document.source_path,
+                    doc_type=document.doc_type,
+                    optional=section.optional,
+                )
             )
 
-            chunk_id = hashlib.sha256(
-                f"{recipe_id}:{section_type}:{index}".encode(
-                    "utf-8"
-                )
-            ).hexdigest()
-
-            metadata = {
-                "recipe_id": recipe_id,
-                "recipe_name": recipe_name,
-                "category": category,
-                "section": section_type,
-                "section_title": heading,
-                "chunk_index": index,
-                "source_path": relative_path,
-            }
-
-            chunks.append(DocumentChunk(
-                id=chunk_id,
-                text=document,
-                metadata=metadata,
-            ))
-
     return chunks
+
+
+def chunk_recipe(file_path: Path, root_dir: Path) -> list[Chunk]:
+    """兼容旧调用：直接从文件切出 Chunk。新代码请走 `pipeline.ingest_file`。"""
+
+    root = Path(root_dir)
+    source_path = Path(file_path).relative_to(root).as_posix()
+    document = parse_document(
+        Path(file_path).read_text(encoding="utf-8-sig"),
+        source_path=source_path,
+        doc_type=DocType.RECIPE,
+        fallback_title=Path(file_path).stem,
+    )
+    return build_chunks(document)

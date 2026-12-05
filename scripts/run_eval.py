@@ -29,6 +29,7 @@ from cookrag.retrieval.query import RecipeNameIndex, normalize_query
 from cookrag.retrieval.service import RetrievalService
 from cookrag.retrieval.vector_retriever import VectorRetriever
 from cookrag.schemas.retrieval import RetrievalConfig
+from cookrag.storage.sqlite_store import DEFAULT_DB_PATH, SQLiteChunkStore
 from cookrag.storage.vector_store import VectorStore
 from tests.evaluation.evaluator import aggregate, evaluate_case
 
@@ -84,6 +85,22 @@ def build_service(config: RetrievalConfig):
     retriever = VectorRetriever(embedder, store)
     service = RetrievalService(retriever, store, config)
     return service, store
+
+
+def load_recipe_metadata(store: VectorStore) -> tuple[list[dict], str]:
+    """优先从 SQLite 事实层读取菜谱元数据，缺失时回退到 Chroma。
+
+    事实层是唯一可信来源：即使向量库被重建或部分损坏，
+    菜名索引与 source_path → recipe_id 映射也不受影响。
+    """
+
+    if Path(DEFAULT_DB_PATH).exists():
+        with SQLiteChunkStore(DEFAULT_DB_PATH) as sqlite_store:
+            rows = sqlite_store.list_recipe_metadata()
+        if rows:
+            return rows, "sqlite"
+
+    return store.list_recipe_metadata(), "chroma"
 
 
 def build_path_map(metadatas: list[dict]) -> dict[str, str]:
@@ -195,7 +212,7 @@ def run_config(
 ) -> list[dict]:
     rows = []
 
-    for item, (chunks, retrieval_ms) in zip(prepared, cached):
+    for item, (chunks, retrieval_ms) in zip(prepared, cached, strict=False):
         started = time.perf_counter()
 
         if mode == "baseline":
@@ -380,10 +397,11 @@ def main() -> int:
     except Exception as error:
         print(f"预热失败：{error}", file=sys.stderr)
 
-    metadatas = store.list_recipe_metadata()
+    metadatas, metadata_source = load_recipe_metadata(store)
+    print(f"元数据来源：{metadata_source}（{len(metadatas)} 道菜）")
+
     path_to_id = build_path_map(metadatas)
     name_index = RecipeNameIndex(metadatas)
-
     prepared, skipped = prepare_queries(dataset, path_to_id, name_index)
 
     if args.limit:

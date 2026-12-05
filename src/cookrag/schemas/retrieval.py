@@ -1,4 +1,3 @@
-from typing import List
 
 from pydantic import BaseModel, Field
 
@@ -30,7 +29,7 @@ class RecipeHit(BaseModel):
     source_path: str
     score: float
     name_matched: bool = False
-    matched_chunks: List[ChunkHit] = Field(default_factory=list)
+    matched_chunks: list[ChunkHit] = Field(default_factory=list)
 
 class RetrievalDebug(BaseModel):
     normalized_query: str
@@ -40,10 +39,10 @@ class RetrievalDebug(BaseModel):
     kept: int = 0
     threshold: float = 0.0
     latency_ms: float = 0.0
-    notes: List[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
 
 
 class RetrievalResult(BaseModel):
     query: str
     debug: RetrievalDebug
-    recipes: List[RecipeHit]
+    recipes: list[RecipeHit]

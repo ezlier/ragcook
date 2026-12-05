@@ -1,4 +1,11 @@
 /.env
 /.idea/
 /data/chroma/
+/data/chroma_backup_v1/
+/data/sqlite/
+/data/
+/tests/
 /scripts/data/chroma/chroma.sqlite3
+
+__pycache__/
+*.pyc

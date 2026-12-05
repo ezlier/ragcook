@@ -1,7 +1,9 @@
 import time
+
 from cookrag.retrieval.fusion import collapse_by_recipe, dedupe_by_chunk_id
-from cookrag.retrieval.query import normalize_query, RecipeNameIndex
-from cookrag.schemas.retrieval import RetrievalConfig, RetrievalResult, RetrievalDebug
+from cookrag.retrieval.query import RecipeNameIndex, normalize_query
+from cookrag.schemas.retrieval import RetrievalConfig, RetrievalDebug, RetrievalResult
+
 
 class RetrievalService:
     def __init__(self, retriever, store, config=None):

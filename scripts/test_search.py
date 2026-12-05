@@ -3,7 +3,6 @@ from pathlib import Path
 from cookrag.embeddings.embedding_service import EmbeddingService
 from cookrag.storage.vector_store import VectorStore
 
-
 ROOT = Path(__file__).resolve().parents[1]   # .../rag_dish
 dishes_dir = ROOT / "data" / "dishes"
 

@@ -1,7 +1,6 @@
 import re
-from collections import defaultdict
-
 import unicodedata
+from collections import defaultdict
 
 _SUFFIXES = ("怎么做", "如何做", "的做法", "做法", "怎么制作",
              "需要什么材料", "需要哪些材料", "要多少", "用什么")

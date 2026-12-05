@@ -1,8 +1,8 @@
-import chromadb
 from pathlib import Path
 
+import chromadb
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]   # .../rag_dish
+PROJECT_ROOT = Path(__file__).resolve().parents[3]  # .../rag_dish
 DEFAULT_CHROMA_DIR = PROJECT_ROOT / "data" / "chroma"
 
 
@@ -16,6 +16,8 @@ class VectorStore:
 
     ):
         self.client = chromadb.PersistentClient(path=str(persist_dir))
+
+        self.collection_name = collection_name
 
         self.collection = self.client.get_or_create_collection(
             name=collection_name,
@@ -101,4 +103,50 @@ class VectorStore:
                 seen[rid] = m
         return list(seen.values())
 
+    def reset_collection(
+            self,
+            build_id: str | None = None,
+            chunk_count: int | None = None,
+            schema_version: str = "2",
+    ):
+        """删除旧 Collection 并重新创建。
 
+        `build_id` 与 `chunk_count` 写入 collection metadata，
+        用于判断一批向量是否来自旧的切分策略。
+        """
+
+        existing_names = {
+            item.name if hasattr(item, "name") else str(item)
+            for item in self.client.list_collections()
+        }
+
+        if self.collection_name in existing_names:
+            self.client.delete_collection(name=self.collection_name)
+
+        metadata = {
+            "hnsw:space": "cosine",
+            "embedding_model": "BAAI/bge-m3",
+            "schema_version": schema_version,
+        }
+        if build_id:
+            metadata["build_id"] = build_id
+        if chunk_count is not None:
+            metadata["chunk_count"] = chunk_count
+
+        self.collection = self.client.create_collection(
+            name=self.collection_name,
+            metadata=metadata,
+        )
+
+    def delete_by_doc_id(self, doc_id: str) -> int:
+        """按文档粒度删除向量。增量重建依赖这个方法。"""
+
+        existing = self.collection.get(where={"doc_id": doc_id}, include=[])
+        ids = list(existing.get("ids") or [])
+        if not ids:
+            return 0
+        self.collection.delete(ids=ids)
+        return len(ids)
+
+    def metadata(self) -> dict:
+        return dict(self.collection.metadata or {})
