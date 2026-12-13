@@ -6,6 +6,8 @@ from openai import OpenAI
 SYSTEM_MESSAGE = (
 )
 
+load_dotenv()
+
 
 def require_env(name: str) -> str:
     value = os.getenv(name)
@@ -18,40 +20,16 @@ def require_env(name: str) -> str:
     return value
 
 
-def chat() -> str:
-    load_dotenv()
-
-    api_key = require_env("LLM_API_KEY")
-    base_url = require_env("LLM_BASE_URL")
-    model_id = require_env("LLM_MODEL_ID")
-
+def chat(messages: list[dict], *, temperature: float = 0.2) -> str:
     client = OpenAI(
-        api_key=api_key,
-        base_url=base_url,
+        api_key=require_env("LLM_API_KEY"),
+        base_url=require_env("LLM_API_BASE_URL"),
     )
 
-    user_message = input("请输入您的问题：")
-
-    if not user_message:
-        raise ValueError("问题不能为空")
-
-    messages = [
-        {
-            "role": "system",
-            "content": SYSTEM_MESSAGE,
-        },
-        {
-            "role": "user",
-            "content": user_message,
-        }
-    ]
-
-    response = client.chat.completions.create(
-        model=model_id,
+    resp = client.chat.completions.create(
+        model=require_env("LLM_MODEL_ID"),
         messages=messages,
+        temperature=temperature
     )
 
-    answer = response.choices[0].message.content
-
-    return answer
-
+    return (resp.choices[0].message.content or "").strip()

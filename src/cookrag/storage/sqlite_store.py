@@ -200,6 +200,14 @@ class SQLiteChunkStore:
 
             yield batch
 
+    def list_chunks_by_doc(self, doc_id: str) -> list[dict]:
+        rows = self._conn.execute(
+            "SELECT seq, section, subsection, heading, text, optional "
+            "FROM chunks WHERE doc_id = ? ORDER BY seq",
+            (doc_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
     def list_recipe_metadata(self) -> list[dict]:
         """给 `RecipeNameIndex` 与评测脚本使用的轻量元数据。"""
 
