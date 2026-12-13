@@ -1,0 +1,138 @@
+[
+  {
+    "id": "name_004",
+    "question": "红烧鱼头怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "aquatic/红烧鱼头.md"
+    ]
+  },
+  {
+    "id": "name_006",
+    "question": "可乐鸡翅怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "meat_dish/可乐鸡翅.md"
+    ]
+  },
+  {
+    "id": "name_008",
+    "question": "提拉米苏怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "dessert/提拉米苏/提拉米苏.md"
+    ]
+  },
+  {
+    "id": "name_011",
+    "question": "卤菜怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "meat_dish/卤菜/卤菜.md"
+    ]
+  },
+  {
+    "id": "semantic_002",
+    "question": "推荐一道适合新手的素菜",
+    "type": "semantic",
+    "relevant_sources": [
+      "vegetable_dish/酸辣土豆丝.md",
+      "vegetable_dish/蒜蓉西兰花.md",
+      "vegetable_dish/蚝油生菜.md"
+    ]
+  },
+  {
+    "id": "semantic_003",
+    "question": "有什么适合夏天的清凉饮品？",
+    "type": "semantic",
+    "relevant_sources": [
+      "drink/柠檬水/柠檬水.md",
+      "drink/酸梅汤/酸梅汤.md",
+      "drink/冬瓜茶.md",
+      "drink/杨枝甘露.md"
+    ]
+  },
+  {
+    "id": "semantic_009",
+    "question": "有哪些可以用空气炸锅做的菜？",
+    "type": "semantic",
+    "relevant_sources": [
+      "semi-finished/空气炸锅羊排/空气炸锅羊排.md",
+      "semi-finished/空气炸锅鸡翅中/空气炸锅鸡翅中.md",
+      "breakfast/空气炸锅面包片.md",
+      "staple/空气炸锅照烧鸡饭/空气炸锅照烧鸡饭.md"
+    ]
+  },
+  {
+    "id": "ingredient_003",
+    "question": "只有鸡翅和可乐，能做什么？",
+    "type": "ingredient",
+    "relevant_sources": [
+      "meat_dish/可乐鸡翅.md"
+    ]
+  },
+  {
+    "id": "ingredient_006",
+    "question": "有剩米饭和鸡蛋，能做什么？",
+    "type": "ingredient",
+    "relevant_sources": [
+      "staple/蛋炒饭.md",
+      "staple/扬州炒饭/扬州炒饭.md"
+    ]
+  },
+  {
+    "id": "multi_001",
+    "question": "推荐 30 分钟以内、难度较低的素菜",
+    "type": "multi_condition",
+    "relevant_sources": [
+      "vegetable_dish/酸辣土豆丝.md",
+      "vegetable_dish/蒜蓉西兰花.md",
+      "vegetable_dish/清炒花菜.md"
+    ]
+  },
+  {
+    "id": "multi_004",
+    "question": "推荐适合新手的红烧肉做法",
+    "type": "multi_condition",
+    "relevant_sources": [
+      "meat_dish/红烧肉/简易红烧肉.md",
+      "meat_dish/红烧肉/南派红烧肉.md"
+    ]
+  },
+  {
+    "id": "step_001",
+    "question": "宫保鸡丁的鸡肉怎么腌制？",
+    "type": "step",
+    "relevant_sources": [
+      "meat_dish/宫保鸡丁/宫保鸡丁.md"
+    ]
+  },
+  {
+    "id": "step_005",
+    "question": "糖醋排骨的糖醋汁怎么调？",
+    "type": "step",
+    "relevant_sources": [
+      "meat_dish/糖醋排骨/糖醋排骨.md"
+    ]
+  },
+  {
+    "id": "quantity_001",
+    "question": "一份糖醋排骨需要多少排骨？",
+    "type": "quantity",
+    "relevant_sources": [
+      "meat_dish/糖醋排骨/糖醋排骨.md"
+    ]
+  },
+  {
+    "id": "no_answer_003",
+    "question": "舒芙蕾怎么做？",
+    "type": "no_answer",
+    "relevant_sources": []
+  },
+  {
+    "id": "no_answer_004",
+    "question": "马卡龙怎么做？",
+    "type": "no_answer",
+    "relevant_sources": []
+  }
+]

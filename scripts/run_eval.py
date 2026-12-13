@@ -19,17 +19,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 
+# 必须先注入 sys.path，再导入 cookrag 与 tests 包
 for path in (SRC, ROOT):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
 from cookrag.embeddings.embedding_service import EmbeddingService
+from cookrag.evaluation.dataset_io import (
+    build_path_map,
+    load_dataset,
+    load_recipe_metadata,
+    prepare_queries,
+)
+from cookrag.evaluation.policy import AbstainPolicy, Knowledge, decide
 from cookrag.retrieval.fusion import collapse_by_recipe, dedupe_by_chunk_id
-from cookrag.retrieval.query import RecipeNameIndex, normalize_query
+from cookrag.retrieval.knowledge import load_knowledge
+from cookrag.retrieval.query import RecipeNameIndex
 from cookrag.retrieval.service import RetrievalService
 from cookrag.retrieval.vector_retriever import VectorRetriever
 from cookrag.schemas.retrieval import RetrievalConfig
-from cookrag.storage.sqlite_store import DEFAULT_DB_PATH, SQLiteChunkStore
 from cookrag.storage.vector_store import VectorStore
 from tests.evaluation.evaluator import aggregate, evaluate_case
 
@@ -44,6 +52,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--candidate-k", type=int, default=40)
     parser.add_argument("--min-similarity", type=float, default=0.55)
+    parser.add_argument(
+        "--abstain-policy",
+        choices=["single", "dual", "evidence", "name_guard", "hybrid"],
+        default="single",
+        help="拒答判据；默认 single 与历史行为逐位一致",
+    )
     parser.add_argument(
         "--mode",
         choices=["baseline", "collapse", "collapse_boost", "all"],
@@ -69,16 +83,6 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def load_dataset(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as file:
-        data = json.load(file)
-
-    if not isinstance(data, list):
-        raise ValueError("dataset.json 必须是 JSON 数组")
-
-    return data
-
-
 def build_service(config: RetrievalConfig):
     embedder = EmbeddingService()
     store = VectorStore()
@@ -87,97 +91,10 @@ def build_service(config: RetrievalConfig):
     return service, store
 
 
-def load_recipe_metadata(store: VectorStore) -> tuple[list[dict], str]:
-    """优先从 SQLite 事实层读取菜谱元数据，缺失时回退到 Chroma。
-
-    事实层是唯一可信来源：即使向量库被重建或部分损坏，
-    菜名索引与 source_path → recipe_id 映射也不受影响。
-    """
-
-    if Path(DEFAULT_DB_PATH).exists():
-        with SQLiteChunkStore(DEFAULT_DB_PATH) as sqlite_store:
-            rows = sqlite_store.list_recipe_metadata()
-        if rows:
-            return rows, "sqlite"
-
-    return store.list_recipe_metadata(), "chroma"
-
-
-def build_path_map(metadatas: list[dict]) -> dict[str, str]:
-    mapping = {}
-
-    for metadata in metadatas:
-        source_path = metadata.get("source_path")
-        recipe_id = metadata.get("recipe_id")
-
-        if (
-            isinstance(source_path, str)
-            and isinstance(recipe_id, str)
-            and source_path
-            and recipe_id
-        ):
-            mapping[source_path] = recipe_id
-
-    return mapping
-
-
-def prepare_queries(
-    dataset: list[dict],
-    path_to_id: dict[str, str],
-    name_index: RecipeNameIndex,
-):
-    prepared = []
-    skipped = []
-
-    for item in dataset:
-        query_id = item.get("id") or item.get("question", "<unknown>")
-        question = item.get("question")
-        query_type = item.get("type", "unknown")
-        sources = item.get("relevant_sources") or []
-
-        if not isinstance(question, str) or not question.strip():
-            skipped.append((query_id, "缺少 question"))
-            continue
-
-        if not isinstance(sources, list):
-            skipped.append((query_id, "relevant_sources 必须是数组"))
-            continue
-
-        missing = [source for source in sources if source not in path_to_id]
-        if missing:
-            skipped.append((query_id, f"source_path 不存在：{missing}"))
-            continue
-
-        if not sources and query_type != "no_answer":
-            skipped.append((query_id, "relevant_sources 为空但 type 不是 no_answer"))
-            continue
-
-        normalized = normalize_query(question)
-        matched_name, matched_ids = name_index.match(normalized)
-        boosted_ids = (
-            set(matched_ids)
-            if matched_name
-            and RecipeNameIndex.is_name_query(normalized, matched_name)
-            else set()
-        )
-
-        prepared.append({
-            "id": query_id,
-            "question": question,
-            "type": query_type,
-            "relevant": {path_to_id[source] for source in sources},
-            "normalized": normalized,
-            "matched_name": matched_name,
-            "name_ids": boosted_ids,
-        })
-
-    return prepared, skipped
-
-
 def retrieve_all(
-    service: RetrievalService,
-    prepared: list[dict],
-    candidate_k: int,
+        service: RetrievalService,
+        prepared: list[dict],
+        candidate_k: int,
 ):
     cached = []
 
@@ -205,12 +122,21 @@ def baseline_rank(chunks, k: int) -> list[str]:
 
 
 def run_config(
-    prepared: list[dict],
-    cached: list[tuple[list, float]],
-    config: RetrievalConfig,
-    mode: str,
+        prepared: list[dict],
+        cached: list[tuple[list, float]],
+        config: RetrievalConfig,
+        mode: str,
+        policy=None,
+        knowledge=None,
 ) -> list[dict]:
     rows = []
+
+    # 判据可能要求更低的召回门槛（dual / evidence）；single 与 name_guard 不变
+    gate = policy.gate(config.min_similarity) if policy else config.min_similarity
+    ranking_config = (
+        config if gate == config.min_similarity
+        else config.model_copy(update={"min_similarity": gate})
+    )
 
     for item, (chunks, retrieval_ms) in zip(prepared, cached, strict=False):
         started = time.perf_counter()
@@ -222,13 +148,16 @@ def run_config(
             })
             matched_name = None
             boosted = False
+            abstain_reason = None
         else:
             boosted_ids = (
                 item["name_ids"] if mode == "collapse_boost" else set()
             )
-            recipes = collapse_by_recipe(chunks, config, boosted_ids)
-            recipe_ids = [recipe.recipe_id for recipe in recipes]
-            unique_count = len(recipes)
+            recipes = collapse_by_recipe(chunks, ranking_config, boosted_ids)
+            decision = decide(item, recipes, policy, knowledge)
+            abstain_reason = None if decision.answered else decision.reason
+            recipe_ids = [recipe.recipe_id for recipe in recipes] if decision.answered else []
+            unique_count = len(recipe_ids)
             matched_name = item["matched_name"] if mode == "collapse_boost" else None
             boosted = bool(boosted_ids) if mode == "collapse_boost" else False
 
@@ -247,6 +176,7 @@ def run_config(
             "latency_ms": latency_ms,
             "matched_name": matched_name,
             "boosted": boosted,
+            "abstain_reason": abstain_reason,
             "no_answer_hit": None,
             "metrics": None,
         }
@@ -377,7 +307,10 @@ def main() -> int:
         top_k=args.top_k,
         candidate_k=args.candidate_k,
         min_similarity=args.min_similarity,
+        abstain_policy=args.abstain_policy,
     )
+    policy = AbstainPolicy(kind=args.abstain_policy)
+    knowledge = load_knowledge() if policy.needs_knowledge else Knowledge()
 
     service, store = build_service(config)
 
@@ -399,6 +332,10 @@ def main() -> int:
 
     metadatas, metadata_source = load_recipe_metadata(store)
     print(f"元数据来源：{metadata_source}（{len(metadatas)} 道菜）")
+    print(
+        f"拒答判据：{policy.kind}"
+        + (f"（菜名 {len(knowledge.names)} 个）" if policy.needs_knowledge else "")
+    )
 
     path_to_id = build_path_map(metadatas)
     name_index = RecipeNameIndex(metadatas)
@@ -436,7 +373,7 @@ def main() -> int:
 
     for mode in modes:
         if mode == "baseline":
-            rows = run_config(prepared, cached, config, mode)
+            rows = run_config(prepared, cached, config, mode, policy, knowledge)
             runs.append({
                 "mode": mode,
                 "threshold": None,
@@ -452,7 +389,7 @@ def main() -> int:
             current_config = config.model_copy(
                 update={"min_similarity": threshold}
             )
-            rows = run_config(prepared, cached, current_config, mode)
+            rows = run_config(prepared, cached, current_config, mode, policy, knowledge)
             runs.append({
                 "mode": mode,
                 "threshold": threshold,
@@ -464,11 +401,11 @@ def main() -> int:
     print_runs(runs)
 
     output = args.output or (
-        ROOT
-        / "tests"
-        / "evaluation"
-        / "results"
-        / f"run_{datetime.now():%Y%m%d_%H%M%S}.json"
+            ROOT
+            / "tests"
+            / "evaluation"
+            / "results"
+            / f"run_{datetime.now():%Y%m%d_%H%M%S}.json"
     )
     output.parent.mkdir(parents=True, exist_ok=True)
 

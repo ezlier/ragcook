@@ -1,13 +1,11 @@
 /.env
 /.idea/
-/data/chroma/
-/data/chroma_backup_v1/
-/data/sqlite/
 /data/
-/tests/
 /scripts/data/chroma/chroma.sqlite3
+
+# 评测运行输出（每次跑都生成，体积大且可复现）
+/tests/evaluation/results/
 
 __pycache__/
 *.pyc
 /.workbuddy/
-/PROGRESS.md

@@ -224,6 +224,29 @@ class SQLiteChunkStore:
             for row in rows
         ]
 
+    def list_recipe_names(self) -> list[str]:
+        rows = self._conn.execute("SELECT name FROM recipes")
+        return [row[0] for row in rows if row[0]]
+
+    def list_recipe_ingredients(self) -> dict[str, list[str]]:
+        """菜谱原料名，供离线拒答判据做「食材命中」证据检查。"""
+
+        result: dict[str, list[str]] = {}
+
+        for row in self._conn.execute("SELECT recipe_id, ingredients_json FROM recipes"):
+            try:
+                items = json.loads(row["ingredients_json"] or "[]")
+            except (TypeError, ValueError):
+                items = []
+
+            result[row["recipe_id"]] = [
+                item["name"]
+                for item in items
+                if isinstance(item, dict) and item.get("name")
+            ]
+
+        return result
+
     # ------------------------------------------------------------------ 写
 
     def replace_document(self, document: ParsedDocument, chunks: list[Chunk]) -> None:

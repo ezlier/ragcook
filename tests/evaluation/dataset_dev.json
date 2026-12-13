@@ -1,0 +1,253 @@
+[
+  {
+    "id": "name_001",
+    "question": "宫保鸡丁怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "meat_dish/宫保鸡丁/宫保鸡丁.md"
+    ]
+  },
+  {
+    "id": "name_002",
+    "question": "西红柿炒鸡蛋怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "vegetable_dish/西红柿炒鸡蛋.md"
+    ]
+  },
+  {
+    "id": "name_003",
+    "question": "糖醋排骨怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "meat_dish/糖醋排骨/糖醋排骨.md"
+    ]
+  },
+  {
+    "id": "name_005",
+    "question": "清蒸鲈鱼怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "aquatic/清蒸鲈鱼/清蒸鲈鱼.md"
+    ]
+  },
+  {
+    "id": "name_007",
+    "question": "麻婆豆腐怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "meat_dish/麻婆豆腐/麻婆豆腐.md"
+    ]
+  },
+  {
+    "id": "name_009",
+    "question": "杨枝甘露怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "drink/杨枝甘露.md"
+    ]
+  },
+  {
+    "id": "name_010",
+    "question": "酸辣土豆丝怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "vegetable_dish/酸辣土豆丝.md"
+    ]
+  },
+  {
+    "id": "name_012",
+    "question": "空气炸锅羊排怎么做？",
+    "type": "name",
+    "relevant_sources": [
+      "semi-finished/空气炸锅羊排/空气炸锅羊排.md"
+    ]
+  },
+  {
+    "id": "semantic_001",
+    "question": "有哪些酸甜口味的家常菜？",
+    "type": "semantic",
+    "relevant_sources": [
+      "meat_dish/糖醋排骨/糖醋排骨.md",
+      "meat_dish/糖醋里脊.md",
+      "meat_dish/咕噜肉.md"
+    ]
+  },
+  {
+    "id": "semantic_004",
+    "question": "想喝奶香浓郁的汤",
+    "type": "semantic",
+    "relevant_sources": [
+      "soup/奶油蘑菇汤.md"
+    ]
+  },
+  {
+    "id": "semantic_005",
+    "question": "有什么下饭的辣菜？",
+    "type": "semantic",
+    "relevant_sources": [
+      "meat_dish/辣椒炒肉.md",
+      "meat_dish/水煮肉片.md",
+      "meat_dish/小炒肉.md",
+      "meat_dish/麻婆豆腐/麻婆豆腐.md"
+    ]
+  },
+  {
+    "id": "semantic_006",
+    "question": "低卡减脂的晚餐吃什么？",
+    "type": "semantic",
+    "relevant_sources": [
+      "staple/麻辣减脂荞麦面.md",
+      "vegetable_dish/水油焖蔬菜.md",
+      "staple/酱拌荞麦面/酱拌荞麦面.md"
+    ]
+  },
+  {
+    "id": "semantic_007",
+    "question": "早餐想吃鸡蛋，有什么做法？",
+    "type": "semantic",
+    "relevant_sources": [
+      "breakfast/太阳蛋.md",
+      "breakfast/美式炒蛋.md",
+      "breakfast/蒸水蛋.md",
+      "breakfast/溏心蛋.md"
+    ]
+  },
+  {
+    "id": "semantic_008",
+    "question": "想吃鱼但不想太辣",
+    "type": "semantic",
+    "relevant_sources": [
+      "aquatic/清蒸鲈鱼/清蒸鲈鱼.md",
+      "aquatic/红烧鱼.md",
+      "aquatic/葱油桂鱼/葱油桂鱼.md"
+    ]
+  },
+  {
+    "id": "semantic_010",
+    "question": "适合带饭的家常菜",
+    "type": "semantic",
+    "relevant_sources": [
+      "meat_dish/可乐鸡翅.md",
+      "meat_dish/土豆炖排骨/土豆炖排骨.md",
+      "vegetable_dish/西红柿炒鸡蛋.md"
+    ]
+  },
+  {
+    "id": "ingredient_001",
+    "question": "我有鸡蛋和西红柿，可以做什么？",
+    "type": "ingredient",
+    "relevant_sources": [
+      "vegetable_dish/西红柿炒鸡蛋.md",
+      "soup/西红柿鸡蛋汤.md",
+      "staple/西红柿鸡蛋挂面/西红柿鸡蛋挂面.md"
+    ]
+  },
+  {
+    "id": "ingredient_002",
+    "question": "有土豆和茄子，能做什么？",
+    "type": "ingredient",
+    "relevant_sources": [
+      "vegetable_dish/地三鲜.md",
+      "vegetable_dish/茄子炖土豆.md"
+    ]
+  },
+  {
+    "id": "ingredient_004",
+    "question": "有豆腐和金针菇，做什么汤？",
+    "type": "ingredient",
+    "relevant_sources": [
+      "vegetable_dish/金针菇日本豆腐煲.md",
+      "soup/金针菇汤.md"
+    ]
+  },
+  {
+    "id": "ingredient_005",
+    "question": "有排骨和玉米，适合煲什么汤？",
+    "type": "ingredient",
+    "relevant_sources": [
+      "soup/玉米排骨汤/玉米排骨汤.md"
+    ]
+  },
+  {
+    "id": "multi_002",
+    "question": "适合两个人的简单汤",
+    "type": "multi_condition",
+    "relevant_sources": [
+      "soup/紫菜蛋花汤.md",
+      "soup/西红柿鸡蛋汤.md",
+      "soup/金针菇汤.md"
+    ]
+  },
+  {
+    "id": "multi_003",
+    "question": "想做一道不用烤箱的甜点",
+    "type": "multi_condition",
+    "relevant_sources": [
+      "dessert/咖啡椰奶冻/咖啡椰奶冻.md",
+      "dessert/芋泥雪媚娘/芋泥雪媚娘.md",
+      "dessert/奥利奥冰淇淋/奥利奥冰淇淋.md"
+    ]
+  },
+  {
+    "id": "multi_005",
+    "question": "想找适合冬天吃的炖菜",
+    "type": "multi_condition",
+    "relevant_sources": [
+      "meat_dish/土豆炖排骨/土豆炖排骨.md",
+      "meat_dish/西红柿牛腩/西红柿牛腩.md",
+      "meat_dish/萝卜炖羊排.md",
+      "meat_dish/白菜猪肉炖粉条.md"
+    ]
+  },
+  {
+    "id": "step_002",
+    "question": "奶油蘑菇汤什么时候加淡奶油？",
+    "type": "step",
+    "relevant_sources": [
+      "soup/奶油蘑菇汤.md"
+    ]
+  },
+  {
+    "id": "step_003",
+    "question": "戚风蛋糕烤多久？",
+    "type": "step",
+    "relevant_sources": [
+      "dessert/戚风蛋糕/戚风蛋糕.md"
+    ]
+  },
+  {
+    "id": "step_004",
+    "question": "清蒸鲈鱼要蒸几分钟？",
+    "type": "step",
+    "relevant_sources": [
+      "aquatic/清蒸鲈鱼/清蒸鲈鱼.md"
+    ]
+  },
+  {
+    "id": "quantity_002",
+    "question": "一份奶油蘑菇汤需要多少淡奶油？",
+    "type": "quantity",
+    "relevant_sources": [
+      "soup/奶油蘑菇汤.md"
+    ]
+  },
+  {
+    "id": "no_answer_001",
+    "question": "佛跳墙怎么做？",
+    "type": "no_answer",
+    "relevant_sources": []
+  },
+  {
+    "id": "no_answer_002",
+    "question": "北京烤鸭怎么做？",
+    "type": "no_answer",
+    "relevant_sources": []
+  },
+  {
+    "id": "no_answer_005",
+    "question": "兰州拉面怎么做？",
+    "type": "no_answer",
+    "relevant_sources": []
+  }
+]
