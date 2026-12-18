@@ -30,20 +30,32 @@ class BuiltContext:
     notes: list[str] = field(default_factory=list)
 
 
-def group_by_section(chunks: list[dict]
-                     ) -> dict[str, list[tuple[str, list[str]]]]:
+def group_by_section(
+    chunks: list[dict],
+) -> dict[str, list[tuple[tuple[str, bool], list[str]]]]:
+    """按 section 分组；同一 heading 且同为可选/必需的连续 chunk 合并。"""
 
-    groups: dict[str, list[tuple[str, list[str]]]] = {}
+    groups: dict[str, list[tuple[tuple[str, bool], list[str]]]] = {}
 
     for c in chunks:
         entries = groups.setdefault(c["section"], [])
-        heading = c["heading"]
-        if entries and entries[-1][0] == heading:
+        key = (c["heading"], bool(c.get("optional")))
+        if entries and entries[-1][0] == key:
             entries[-1][1].append(c["text"])
         else:
-            entries.append((heading, [c["text"]]))
+            entries.append((key, [c["text"]]))
 
     return groups
+
+
+def _display_title(section: str, heading: str, optional: bool) -> str:
+    title = SECTION_TITLE.get(section, heading)
+    # 步骤常见多个子章节（简易版本 / 复杂版本），必须保留子章节名，否则会被当成同一段
+    if section == "steps" and " / " in heading:
+        title = f"{title}：{heading.rsplit(' / ', 1)[-1]}"
+    if optional:
+        title += "（可选）"
+    return title
 
 
 def render_recipe(name, meta, chunks, budget, sections=SECTION_ORDER):
@@ -51,12 +63,12 @@ def render_recipe(name, meta, chunks, budget, sections=SECTION_ORDER):
     parts = [f"【{name}】{meta}"]
 
     for section in sections:
-        for heading, texts in groups.get(section, []):
-            title = SECTION_TITLE.get(section, heading)
+        for (heading, optional), texts in groups.get(section, []):
+            title = _display_title(section, heading, optional)
             parts.append(f"## {title}\n" + "\n".join(texts))
 
     text = "\n\n".join(parts)
-    if len(text) < budget:
+    if len(text) <= budget:
         return text, False
 
     cut = text[:budget].rsplit("\n", 1)[0]
@@ -65,24 +77,37 @@ def render_recipe(name, meta, chunks, budget, sections=SECTION_ORDER):
 
 
 class ContextBuilder:
-    def __init__(self, store, budget: int = DEFAULT_BUDGET, sections=SECTION_ORDER):
+    def __init__(self, store, budget: int = DEFAULT_BUDGET, sections=SECTION_ORDER, score_margin: float = 0.10,):
+        if score_margin < 0:
+            raise ValueError("score_margin 不能为负数")
         self.store, self.budget, self.sections = store, budget, sections
+        self.score_margin = score_margin
 
     def build(self, recipes) -> BuiltContext:
         if not recipes:
             return BuiltContext(text="", notes=["empty_recipes"])
 
-        per = max(MIN_RECIPE_BUDGET, self.budget // len(recipes))
-        blocks, truncated, notes = [], [], []
+        # recipes 已由 collapse_by_recipe 按 -score 排好，[0] 就是 top1
+        cutoff = recipes[0].score - self.score_margin
+        kept = [hit for hit in recipes if hit.score >= cutoff]
+        dropped = [hit for hit in recipes if hit.score < cutoff]
 
-        for hit in recipes:
+        notes = [f"dropped_tail:{hit.recipe_name}:{hit.score:.3f}" for hit in dropped]
+
+        # 关键变化：分母用 kept，而不是 recipes
+
+        per = max(MIN_RECIPE_BUDGET, self.budget // len(kept))
+        blocks, truncated, built_ids  = [], [], []
+
+        for hit in kept:
             chunks = self.store.list_chunks_by_doc(hit.recipe_id)
             if not chunks:
                 notes.append(f"no_chunk:{hit.recipe_id}")
                 continue
-            meta = f"({hit.category}, 相关度 {hit.score: 3f})"
+            meta = f"({hit.category}, 相关度 {hit.score:.3f})"
             text, cut = render_recipe(hit.recipe_name, meta, chunks, per, self.sections)
             blocks.append(text)
+            built_ids.append(hit.recipe_id)
             if cut:
                 truncated.append(hit.recipe_name)
 
@@ -95,7 +120,7 @@ class ContextBuilder:
 
         return BuiltContext(
             text=body,
-            recipe_ids=[hit.recipe_id for hit in recipes],
+            recipe_ids=built_ids,
             used_chars=len(body),
             truncated=truncated,
             notes=notes,

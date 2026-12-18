@@ -37,6 +37,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--min-similarity", type=float, default=0.55)
     parser.add_argument("--no-llm", action="store_true", help="只打印上下文，不调用模型")
     parser.add_argument("--debug", action="store_true", help="打印拒答原因与上下文统计")
+    parser.add_argument(
+        "--score-margin",
+        type=float,
+        default=0.10,
+        help="上下文最多保留比 top1 低多少分的菜谱，默认 0.10",
+    )
     return parser.parse_args()
 
 
@@ -59,7 +65,9 @@ def main() -> int:
             max_chunks_per_recipe=6,            # 默认 2 会饿死上下文
         ),
     )
-    builder = ContextBuilder(store, budget=args.budget)
+    builder = ContextBuilder(
+        store, budget=args.budget, score_margin=args.score_margin,
+    )
 
     if args.no_llm:
         chat_fn = lambda messages: ""  # noqa: E731  不调用模型，只跑检索与上下文

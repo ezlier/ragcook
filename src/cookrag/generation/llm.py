@@ -23,7 +23,7 @@ def require_env(name: str) -> str:
 def chat(messages: list[dict], *, temperature: float = 0.2) -> str:
     client = OpenAI(
         api_key=require_env("LLM_API_KEY"),
-        base_url=require_env("LLM_API_BASE_URL"),
+        base_url=require_env("LLM_BASE_URL"),
     )
 
     resp = client.chat.completions.create(
