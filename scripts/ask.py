@@ -12,6 +12,7 @@ import argparse
 import json
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +46,8 @@ def parse_args() -> argparse.Namespace:
         help="上下文最多保留比 top1 低多少分的菜谱，默认 0.10",
     )
     parser.add_argument("--save", type=Path, default=None, help="把问答结果追加到 JSON 列表")
+    parser.add_argument("--max-tokens", type=int, default=None, help="生成 token 上限")
+    parser.add_argument("--stream", action="store_true", help="流式输出回答")
 
     return parser.parse_args()
 
@@ -54,7 +57,7 @@ def main() -> int:
     question = " ".join(args.question)
 
     store = SQLiteChunkStore(args.db)
-    print("正在加载 embedding 模型（首次约 10-20s）…", flush=True)   # 冷启动提示
+    print("正在加载 embedding 模型（首次约 10-20s）…", flush=True)  # 冷启动提示
     started = time.perf_counter()
     embedder = EmbeddingService()
     print(f"模型就绪：{time.perf_counter() - started:.1f}s", flush=True)
@@ -62,23 +65,38 @@ def main() -> int:
     service = RetrievalService(
         VectorRetriever(embedder, VectorStore()), store,
         RetrievalConfig(
-            abstain_policy="name_guard",        # 生产入口必须显式指定
+            abstain_policy="name_guard",  # 生产入口必须显式指定
             top_k=args.top_k,
             min_similarity=args.min_similarity,
-            max_chunks_per_recipe=6,            # 默认 2 会饿死上下文
+            max_chunks_per_recipe=6,  # 默认 2 会饿死上下文
         ),
     )
     builder = ContextBuilder(
         store, budget=args.budget, score_margin=args.score_margin,
     )
 
+    stream_state = {"done": False}
     if args.no_llm:
         chat_fn = lambda messages: ""  # noqa: E731  不调用模型，只跑检索与上下文
+
+    elif args.stream:
+        from cookrag.generation.llm import chat
+
+        def emit(token: str) -> None:
+            if not stream_state["done"]:
+                stream_state["done"] = True
+                print(f"\n问题：{question}\n---------- 流式回答 ----------", flush=True)
+            print(token, end="", flush=True)
+
+        chat_fn = partial(chat, max_tokens=args.max_tokens, on_token=emit)
+
     else:
         from cookrag.generation.llm import chat  # 延迟导入：无 .env 时 --no-llm 也能跑
-        chat_fn = chat
+        chat_fn = partial(chat, max_tokens=args.max_tokens)
 
+    started_answer = time.perf_counter()
     result = answer_query(question, service=service, builder=builder, chat_fn=chat_fn)
+    total_ms = (time.perf_counter() - started_answer) * 1000
 
     if args.save is not None:
         record = {
@@ -98,13 +116,17 @@ def main() -> int:
         args.save.parent.mkdir(exist_ok=True, parents=True)
         args.save.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"\n问题：{question}")
+    if not stream_state["done"]:
+        print(f"\n问题：{question}")
     if not result.answered:
         print(f"\n{result.text}")
     elif args.no_llm:
         print(f"\n---------- 上下文（{result.context_chars} 字）----------\n{result.context}")
     else:
-        print(f"\n---------- 回答 ----------\n{result.text}")
+        if args.stream:
+            print()
+        else:
+            print(f"\n---------- 回答 ----------\n{result.text}")
 
     if result.sources:
         print("\n---------- 来源 ----------")
@@ -114,11 +136,12 @@ def main() -> int:
     if args.debug:
         print(
             f"\n[debug] policy={result.policy} abstain={result.abstain_reason} "
-            f"ctx={result.context_chars} 检索={result.latency_ms:.0f}ms notes={result.notes}"
+            f"ctx={result.context_chars} 检索={result.latency_ms:.0f}ms "
+            f"总={total_ms:.0f}ms notes={result.notes}"
         )
 
     store.close()
-    return 0 if result.answered else 2      # 2 = 拒答，便于脚本化判断
+    return 0 if result.answered else 2  # 2 = 拒答，便于脚本化判断
 
 
 if __name__ == "__main__":

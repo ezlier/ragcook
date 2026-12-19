@@ -1,4 +1,5 @@
 import os
+from collections.abc import Callable
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -20,16 +21,38 @@ def require_env(name: str) -> str:
     return value
 
 
-def chat(messages: list[dict], *, temperature: float = 0.2) -> str:
+def chat(
+        messages: list[dict],
+        *,
+        temperature: float = 0.2,
+        max_tokens: int | None = None,
+        on_token: Callable[[str], None] | None = None,
+) -> str:
     client = OpenAI(
         api_key=require_env("LLM_API_KEY"),
         base_url=require_env("LLM_BASE_URL"),
     )
 
-    resp = client.chat.completions.create(
-        model=require_env("LLM_MODEL_ID"),
-        messages=messages,
-        temperature=temperature
-    )
+    kwargs = {
+        "model": require_env("LLM_MODEL_ID"),
+        "messages": messages,
+        "temperature": temperature
+    }
 
-    return (resp.choices[0].message.content or "").strip()
+    if max_tokens is not None:
+        kwargs["max_tokens"] = max_tokens
+
+    if on_token is None:
+        resp = client.chat.completions.create(**kwargs)
+        return (resp.choices[0].message.content or "").strip()
+
+    parts: list[str] = []
+    for chunk in client.chat.completions.create(**kwargs, stream=True):
+        if not chunk.choices:
+            continue
+        delta = chunk.choices[0].delta.content
+        if delta:
+            parts.append(delta)
+            on_token(delta)
+
+    return "".join(parts).strip()
