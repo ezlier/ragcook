@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -43,6 +44,8 @@ def parse_args() -> argparse.Namespace:
         default=0.10,
         help="上下文最多保留比 top1 低多少分的菜谱，默认 0.10",
     )
+    parser.add_argument("--save", type=Path, default=None, help="把问答结果追加到 JSON 列表")
+
     return parser.parse_args()
 
 
@@ -76,6 +79,24 @@ def main() -> int:
         chat_fn = chat
 
     result = answer_query(question, service=service, builder=builder, chat_fn=chat_fn)
+
+    if args.save is not None:
+        record = {
+            "question": question,
+            "answered": result.answered,
+            "answer": result.text,
+            "context": result.context,
+            "abstain_reason": result.abstain_reason,
+            "sources": [
+                {"recipe_id": s.recipe_id, "recipe_name": s.recipe_name,
+                 "source_path": s.source_path, "score": s.score}
+                for s in result.sources
+            ],
+        }
+        records = json.loads(args.save.read_text("utf-8")) if args.save.exists() else []
+        records.append(record)
+        args.save.parent.mkdir(exist_ok=True, parents=True)
+        args.save.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
 
     print(f"\n问题：{question}")
     if not result.answered:

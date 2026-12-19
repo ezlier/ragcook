@@ -103,6 +103,7 @@ def test_answered_builds_sources_in_rank_order():
     assert [source.score for source in result.sources] == pytest.approx([0.71, 0.62])
     assert [source.source_path for source in result.sources] == ["a.md", "b.md"]
     assert result.context_chars == len(CONTEXT)
+    assert [s.recipe_id for s in result.sources] == ["r_gongbao", "r_yuxiang"]
 
 
 def test_context_and_question_reach_the_prompt():

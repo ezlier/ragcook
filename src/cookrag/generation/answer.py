@@ -16,6 +16,7 @@ class Source:
     recipe_name: str
     source_path: str
     score: float
+    recipe_id: str = ""
 
 
 @dataclass
@@ -46,8 +47,12 @@ def answer_query(question, *, service, builder: ContextBuilder, chat_fn=chat) ->
     ctx = builder.build(result.recipes)
 
     kept_ids = set(ctx.recipe_ids)
-    sources = [
-        Source(hit.recipe_name, hit.source_path, hit.score)
+    sources = [Source(
+            recipe_name=hit.recipe_name,
+            source_path=hit.source_path,
+            score=hit.score,
+            recipe_id=hit.recipe_id
+        )
         for hit in result.recipes
         if hit.recipe_id in kept_ids
     ]
