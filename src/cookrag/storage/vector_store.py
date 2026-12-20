@@ -1,9 +1,12 @@
+from collections import defaultdict
 from pathlib import Path
 
 import chromadb
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]  # .../rag_dish
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CHROMA_DIR = PROJECT_ROOT / "data" / "chroma"
+EMBEDDING_MODEL = "BAAI/bge-m3"
+SCHEMA_VERSION = "2"
 
 
 class VectorStore:
@@ -23,14 +26,22 @@ class VectorStore:
             name=collection_name,
             metadata={
                 "hnsw:space": "cosine",
-                "embedding_model": "BAAI/bge-m3",
-                "schema_version": "1",
+                "embedding_model": EMBEDDING_MODEL,
+                "schema_version": SCHEMA_VERSION,
             },
         )
 
-        space = (self.collection.metadata or {}).get("hnsw:space")
+        space = self._space()
         if space != "cosine":
             raise ValueError(f"collection space={space}, expected cosine")
+
+    def _space(self) -> str | None:
+        """距离函数以 configuration 为准；modify 之后 metadata 不再保留 hnsw:space。"""
+        config = getattr(self.collection, "configuration", None) or {}
+        hnsw = config.get("hnsw") if isinstance(config, dict) else None
+        if isinstance(hnsw, dict) and hnsw.get("space"):
+            return str(hnsw["space"])
+        return (self.collection.metadata or {}).get("hnsw:space")
 
     def upsert(
             self,
@@ -125,7 +136,7 @@ class VectorStore:
 
         metadata = {
             "hnsw:space": "cosine",
-            "embedding_model": "BAAI/bge-m3",
+            "embedding_model": EMBEDDING_MODEL,
             "schema_version": schema_version,
         }
         if build_id:
@@ -147,6 +158,30 @@ class VectorStore:
             return 0
         self.collection.delete(ids=ids)
         return len(ids)
+
+    def chunk_ids_by_doc(self) -> dict[str, set[str]]:
+        data = self.collection.get(include=["metadatas"])
+        grouped: dict[str, set[str]] = defaultdict(set)
+        for chunk_id, metadatas in zip(
+            data.get("ids") or [], data.get("metadatas") or [], strict=True
+        ):
+            doc_id = (metadatas or {}).get("doc_id")
+            if doc_id:
+                grouped[doc_id].add(chunk_id)
+        return dict(grouped)
+
+    def update_metadata(self, **updates) -> dict:
+        """增量更新 collection metadata；modify 不允许出现 hnsw:* 键。"""
+        metadata = {
+            key: value
+            for key, value in (self.collection.metadata or {}).items()
+            if not key.startswith("hnsw:")
+        }
+        metadata.update(updates)
+        self.collection.modify(
+            metadata=metadata
+        )
+        return dict(self.collection.metadata or {})
 
     def metadata(self) -> dict:
         return dict(self.collection.metadata or {})

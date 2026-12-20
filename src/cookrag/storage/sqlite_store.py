@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections import defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -146,11 +147,14 @@ class SQLiteChunkStore:
             "sections": sections,
         }
 
-    def iter_batches(self, batch_size: int = 32) -> Iterator[list[dict]]:
+    def iter_batches(
+            self,
+            batch_size: int = 32,
+            doc_id: str | None = None,
+    ) -> Iterator[list[dict]]:
         """按 doc_id、seq 顺序分批读取，并拼出 Chroma 需要的 metadata。"""
 
-        cursor = self._conn.execute(
-            """
+        sql = """
             SELECT c.chunk_id, c.text, c.embed_text, c.doc_id, c.seq,
                    c.section, c.subsection, c.heading, c.content_hash, c.optional,
                    d.source_path, d.doc_type,
@@ -158,9 +162,14 @@ class SQLiteChunkStore:
             FROM chunks c
             JOIN documents d ON d.doc_id = c.doc_id
             LEFT JOIN recipes r ON r.doc_id = c.doc_id
-            ORDER BY c.doc_id, c.seq
-            """
-        )
+        """
+        params: tuple[str, ...] = ()
+
+        if doc_id is not None:
+            sql += " WHERE c.doc_id = ?"
+            params = (doc_id,)
+        sql += " ORDER BY c.doc_id, c.seq"
+        cursor = self._conn.execute(sql, params)
 
         while True:
             rows = cursor.fetchmany(batch_size)
@@ -417,6 +426,28 @@ class SQLiteChunkStore:
                 "ORDER BY source_path"
             )
         ]
+
+    def list_document_hashes(self) -> dict[str, str]:
+        return {
+            row["doc_id"]: row["content_hash"]
+            for row in self._conn.execute(
+                "SELECT doc_id, content_hash FROM documents"
+            )
+        }
+
+    def doc_chunk_ids(self) -> dict[str, set[str]]:
+        grouped: dict[str, set[str]] = defaultdict(set)
+        for row in self._conn.execute("SELECT doc_id, chunk_id FROM chunks"):
+            grouped[row["doc_id"]].add(row["chunk_id"])
+        return dict(grouped)
+
+    def doc_chunk_counts(self) -> dict[str, int]:
+        return {
+            row["doc_id"]: int(row["count"])
+            for row in self._conn.execute(
+                "SELECT doc_id, COUNT(*) AS count FROM chunks GROUP BY doc_id"
+            )
+        }
 
     def clear(self) -> None:
         with self.transaction() as conn:

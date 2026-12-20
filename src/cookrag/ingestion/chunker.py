@@ -28,6 +28,8 @@ from cookrag.schemas.recipe import (
 MAX_CHARS = 800
 STEPS_PER_CHUNK = 4
 
+CHUNKER_VERSION = "2"
+
 _SENTENCE_END = re.compile(r"(?<=[。！？；!?;])")
 
 
