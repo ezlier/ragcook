@@ -43,7 +43,10 @@ def _aggregate(items, cfg):
     return score
 
 
-def collapse_by_recipe(chunks, cfg, boosted_ids=frozenset()):
+def collapse_by_recipe(chunks, cfg, boosted_ids=frozenset(), rerank_scores=None):
+    if rerank_scores is not None and cfg.agg != "max":
+        raise ValueError("rerank 实验只支持 agg='max'（聚合已判定不采纳）")
+
     groups = defaultdict(list)
     for c in chunks:
         groups[c.recipe_id].append(c)
@@ -57,7 +60,13 @@ def collapse_by_recipe(chunks, cfg, boosted_ids=frozenset()):
         if best.similarity < cfg.min_similarity and rid not in boosted_ids:
             continue
 
-        score = _aggregate(items, cfg) + (cfg.name_boost if rid in boosted_ids else 0.0)
+        if rerank_scores is None:
+            score = _aggregate(items, cfg)
+        else:
+            if rid not in rerank_scores:
+                raise KeyError(f"rerank_scores 缺少菜谱 {rid}")
+            score = float(rerank_scores[rid])
+        score += cfg.name_boost if rid in boosted_ids else 0.0
 
         recipes.append(RecipeHit(
             recipe_id=rid, recipe_name=best.recipe_name,

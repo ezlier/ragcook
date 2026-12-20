@@ -1,4 +1,5 @@
 import os
+import sys
 from collections.abc import Callable
 
 from dotenv import load_dotenv
@@ -42,17 +43,26 @@ def chat(
     if max_tokens is not None:
         kwargs["max_tokens"] = max_tokens
 
+    truncated = False
     if on_token is None:
         resp = client.chat.completions.create(**kwargs)
-        return (resp.choices[0].message.content or "").strip()
+        choice = resp.choices[0]
+        truncated = getattr(choice, "finish_reason", None) == "length"
+        text = (choice.message.content or "").strip()
+    else:
+        parts: list[str] = []
+        for chunk in client.chat.completions.create(**kwargs, stream=True):
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            delta = choice.delta.content
+            if delta:
+                parts.append(delta)
+                on_token(delta)
+            if getattr(choice, "finish_reason", None) == "length":
+                truncated = True
+        text = "".join(parts).strip()
 
-    parts: list[str] = []
-    for chunk in client.chat.completions.create(**kwargs, stream=True):
-        if not chunk.choices:
-            continue
-        delta = chunk.choices[0].delta.content
-        if delta:
-            parts.append(delta)
-            on_token(delta)
-
-    return "".join(parts).strip()
+    if truncated:
+        print("[warn] 输出被 max_tokens 截断（finish_reason=length）", file=sys.stderr)
+    return text

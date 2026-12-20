@@ -78,6 +78,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--min-similarities", default="0.50,0.55,0.60")
     parser.add_argument("--max-grid-rows", type=int, default=15)
     parser.add_argument("--json", type=Path, default=None, help="把结果另存为 JSON")
+    parser.add_argument(
+        "--rerank", type=Path, default=None, help="rerank 分数缓存（rerank_candidates.py 产物）"
+    )
+
     return parser.parse_args()
 
 
@@ -341,6 +345,14 @@ def main() -> int:
     args = parse_args()
     queries, source = load_queries(args)
 
+    if args.rerank is not None:
+        scores = json.loads(args.rerank.read_text(encoding="utf-8"))["scores"]
+        missing = [q["id"] for q in queries if q["id"] not in scores]
+        if missing:
+            raise SystemExit(f"rerank 缓存缺少 {len(missing)} 条 query：{missing[:3]}…")
+        for query in queries:
+            query["rerank_scores"] = scores[query["id"]]
+
     if not queries:
         raise SystemExit(f"{source} 过滤后没有 query，请检查切分文件")
 
@@ -352,6 +364,12 @@ def main() -> int:
     cfg = build_config(base, args)
     use_boost = not args.no_boost
     policies = build_policies(args)
+
+    if args.rerank is not None and any(
+        policy.kind in {"dual", "evidence", "hybrid"} for policy in policies
+    ):
+        raise SystemExit("rerank 分数只用于排序；dual/evidence/hybrid 依赖 similarity 阈值，不兼容")
+
     knowledge = load_knowledge(policies)
 
     print(f"候选池配置：{base.model_dump()}")

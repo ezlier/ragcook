@@ -24,7 +24,7 @@ def rank_recipes(query: dict, cfg: RetrievalConfig, use_boost: bool = True) -> l
     chunks = dedupe_by_chunk_id([chunk_from_record(r) for r in query["chunks"]])
     boosted = set(query.get("name_ids") or []) if use_boost else set()
 
-    return collapse_by_recipe(chunks, cfg, boosted)
+    return collapse_by_recipe(chunks, cfg, boosted, query.get("rerank_scores"))
 
 
 def rank_query(query: dict, cfg: RetrievalConfig, use_boost: bool = True) -> list[str]:
